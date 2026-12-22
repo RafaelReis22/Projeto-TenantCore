@@ -1,6 +1,12 @@
 server:
   port: 9000
 
+# Endereços dos serviços. O perfil docker só troca estes valores:
+# rotas e filtros ficam definidos uma única vez, aqui.
+tenantcore:
+  opa-url: http://localhost:8181
+  product-url: http://localhost:9001
+
 spring:
   application:
     name: tenantcore
@@ -9,10 +15,11 @@ spring:
     gateway:
       routes:
         - id: product-service
-          uri: http://product-service:9001
+          uri: ${tenantcore.product-url}
           predicates:
             - Path=/api/products/**
           filters:
+            - name: OpaTenantCoreFilter
             - name: RequestRateLimiter
               args:
                 redis-rate-limiter.replenishRate: 10
@@ -24,14 +31,23 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: http://localhost:8888/realms/MultiTenantSaaS
-          jwk-set-uri: http://nexus-auth:8080/realms/MultiTenantSaaS/protocol/openid-connect/certs
+          jwk-set-uri: http://localhost:8888/realms/MultiTenantSaaS/protocol/openid-connect/certs
 
   data:
     redis:
       host: localhost
       port: 6379
 
+resilience4j:
+  circuitbreaker:
+    instances:
+      opaAuth:
+        sliding-window-size: 20
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+
 logging:
   level:
-    org.springframework.cloud.gateway: DEBUG
-    org.springframework.security: DEBUG
+    org.springframework.cloud.gateway: INFO
+    org.springframework.security: INFO
