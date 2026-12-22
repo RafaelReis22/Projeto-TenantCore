@@ -40,10 +40,15 @@ jobs:
     - name: Install OPA
       uses: open-policy-agent/setup-opa@v2
       with:
-        version: latest
+        version: v1.23.3
 
     - name: Run OPA Policy Tests
       run: opa test ./opa -v
+
+    - name: Check UI rules match the real ones
+      run: |
+        scripts/sincronizar-painel.sh
+        git diff --exit-code -- tenantcore/src/main/resources/static/painel/regras
 
     - name: Build and Test TenantCore
       run: mvn -f tenantcore/pom.xml clean verify
