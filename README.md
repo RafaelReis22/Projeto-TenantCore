@@ -1,7 +1,7 @@
 # 🛡️ Projeto TenantCore
 ## Enterprise Multi-tenant Cloud Infrastructure
 
-![Logo](tenantcore_logo.png)
+![Raio X de uma requisição: o OPA barra o cliente B ao pedir dados do cliente A](docs/raio-x.png)
 
 *The unblinking sentinel of your microservices ecosystem.*
 
@@ -70,8 +70,13 @@ No **TenantCore**, usamos **Row-Level Security (RLS)**:
 ```sql
 -- O banco impõe o filtro automaticamente por Tenant
 CREATE POLICY tenant_isolation_policy ON products
-    USING (tenant_id = current_setting('app.current_tenant'));
+    USING (tenant_id = current_setting('app.current_tenant', true));
 ```
+
+#### Duas armadilhas do RLS que este projeto trata
+
+- **Superusuário ignora RLS.** O usuário criado pela imagem do Postgres é superusuário, então o serviço se conecta com `app_user`, um papel sem privilégios (`postgres-init/00-roles.sql`).
+- **O pool reaproveita conexões.** O Tenant é gravado na conexão a cada empréstimo (`TenantAwareDataSource`), para uma requisição nunca herdar o Tenant da anterior.
 
 ---
 
@@ -84,6 +89,16 @@ Basta um comando para subir todo o ecossistema pronto para ser testado:
 # Suba todo o ecossistema (TenantCore, Auth, DB, OPA)
 docker compose up -d --build
 ```
+
+Quando os containers subirem, abra o **Raio X** em http://localhost:9000.
+
+### 🩻 Raio X de uma requisição
+
+O painel mostra em qual camada cada requisição passa ou é barrada, e deixa desligar o OPA ou o RLS para ver o que acontece. O OPA e o Postgres rodam no navegador com o mesmo `policy.rego` e o mesmo `01-init-rls.sql` do repositório. O login e o serviço Java são simulados. Na primeira visita ele baixa os dois motores da internet.
+
+![Com o RLS desligado, o cliente B vê os produtos do cliente A](docs/raio-x-vazamento.png)
+
+Se mudar a política ou o SQL, rode `scripts/sincronizar-painel.sh` (precisa do `opa` instalado).
 
 ---
 
@@ -100,10 +115,34 @@ docker compose up -d --build
 ---
 
 ## 🔒 Security Showcase
-O diferencial deste projeto é a **Defesa em Profundidade**. Você pode testar o isolamento tentando acessar dados de um Tenant A com um Token do Tenant B. O sistema bloqueará a requisição em **três níveis**:
-1. **TenantCore:** O filtro OPA valida o `tenant_id` no JWT.
-2. **Service:** O `TenantFilter` isola o contexto da thread.
+O diferencial deste projeto é a **Defesa em Profundidade**. Você pode testar o isolamento tentando acessar dados de um Tenant A com um Token do Tenant B. O isolamento acontece em **três níveis**:
+1. **TenantCore:** O filtro OPA compara o `tenant_id` do JWT com o Tenant pedido no header `X-Tenant-ID`.
+2. **Service:** O `TenantFilter` usa só o Tenant do token e ignora o que o cliente pedir.
 3. **Banco de Dados:** O **RLS** garante que a query só retorne o que pertence ao Tenant logado.
+
+O Keycloak já sobe com quatro usuários de demonstração, todos com a senha `demo`:
+
+| Usuário | Tenant | Papel |
+| :--- | :--- | :--- |
+| `ana` | `TENANT_A` | ADMIN |
+| `alex` | `TENANT_A` | USER |
+| `bruna` | `TENANT_B` | ADMIN |
+| `bento` | `TENANT_B` | USER |
+
+```bash
+# Token da Bruna, do Tenant B
+TOKEN=$(curl -s http://localhost:8888/realms/MultiTenantSaaS/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=tenantcore-demo \
+  -d username=bruna -d password=demo | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
+
+# Vê só os produtos do Tenant B
+curl http://localhost:9000/api/products -H "Authorization: Bearer $TOKEN"
+
+# Pede os do Tenant A: 403, barrada pelo OPA
+curl -i http://localhost:9000/api/products -H "Authorization: Bearer $TOKEN" -H "X-Tenant-ID: TENANT_A"
+```
+
+> Senhas e login por senha servem só para rodar na sua máquina.
 
 ---
 

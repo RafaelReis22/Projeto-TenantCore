@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TenantCore: raio X de uma requisição</title>
+  <meta name="description" content="Veja em qual camada uma requisição entre clientes é barrada, com OPA e PostgreSQL RLS rodando no navegador.">
+  <meta name="theme-color" content="#e8eeee">
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="painel/fontes/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="painel/styles.css">
+  <script type="module" src="painel/app.js"></script>
+</head>
+<body>
+  <header class="topo">
+    <strong class="marca">TenantCore</strong>
+    <a href="https://github.com/RafaelReis22/Projeto-TenantCore">Código no GitHub</a>
+  </header>
+
+  <main>
+    <h1>Raio X de uma requisição</h1>
+    <p class="intro">Dois clientes dividem o mesmo banco. Escolha quem pede o quê e veja qual camada impede um de enxergar o outro.</p>
+
+    <section aria-labelledby="titulo-cenarios">
+      <h2 id="titulo-cenarios" class="rotulo">Comece por um cenário</h2>
+      <div class="cenarios" id="cenarios"></div>
+    </section>
+
+    <form id="pedido" class="pedido" aria-label="Requisição">
+      <p class="frase">
+        <label class="campo"><span class="so-leitor">Quem pede</span><select id="usuario"></select></label>
+        quer
+        <label class="campo"><span class="so-leitor">Ação</span><select id="metodo">
+          <option value="GET">ver os produtos</option>
+          <option value="POST">criar um produto</option>
+        </select></label>
+        do
+        <label class="campo"><span class="so-leitor">Cliente pedido</span><select id="alvo">
+          <option value="TENANT_A">cliente A</option>
+          <option value="TENANT_B">cliente B</option>
+        </select></label>
+      </p>
+      <button class="enviar" id="enviar" type="submit" disabled>Carregando</button>
+    </form>
+
+    <section class="trajeto" id="trajeto" aria-label="Camadas de proteção">
+      <span class="ponto" id="ponto" aria-hidden="true"></span>
+      <ol class="portas" id="portas"></ol>
+    </section>
+
+    <section class="resultado" aria-labelledby="veredito">
+      <h2 id="veredito" class="veredito" aria-live="polite" aria-atomic="true">Preparando o laboratório</h2>
+      <p id="explicacao" class="explicacao">O Postgres e o OPA estão sendo baixados para rodar no seu navegador.</p>
+
+      <div class="colunas">
+        <div>
+          <div class="cabecalho-coluna">
+            <h3 id="titulo-linhas">O que há no banco</h3>
+            <button type="button" class="discreto" id="recomecar" hidden>Restaurar os dados iniciais</button>
+          </div>
+          <ul class="linhas" id="linhas" aria-labelledby="titulo-linhas"></ul>
+        </div>
+        <div>
+          <div class="cabecalho-coluna"><h3 id="titulo-prova">Prova</h3></div>
+          <div class="prova" id="prova"></div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <p><strong>O que é real aqui:</strong> a decisão do OPA e a resposta do Postgres. Eles rodam no seu navegador com o mesmo <code>policy.rego</code> e o mesmo <code>01-init-rls.sql</code> do repositório.</p>
+      <p><strong>O que é simulado:</strong> o login e o serviço Java. No sistema completo, o Keycloak assina o token e o product-service faz a consulta.</p>
+    </footer>
+  </main>
+</body>
+</html>
