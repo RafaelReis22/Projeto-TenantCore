@@ -6,6 +6,8 @@ services:
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: password
       POSTGRES_DB: multi_tenant_db
+      # Senha do papel sem privilégios que o product-service usa (postgres-init/00-roles.sql)
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-app_password}
     ports:
       - "5444:5432"
     volumes:
@@ -21,7 +23,7 @@ services:
       start_period: 30s
 
   opa:
-    image: openpolicyagent/opa:latest
+    image: openpolicyagent/opa:1.23.3
     container_name: nexus-opa
     ports:
       - "8181:8181"
@@ -30,7 +32,7 @@ services:
     command:
       - "run"
       - "--server"
-      - "--log-level=debug"
+      - "--addr=0.0.0.0:8181" # desde a 1.0 o padrão é só localhost
       - "/etc/opa/policy.rego"
     networks:
       - secure-net
@@ -40,8 +42,8 @@ services:
     image: quay.io/keycloak/keycloak:24.0.0
     container_name: nexus-auth
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/multi_tenant_db
       KC_DB_USERNAME: admin
@@ -94,6 +96,7 @@ services:
       - "9001:9001"
     environment:
       - SPRING_PROFILES_ACTIVE=docker
+      - APP_DB_PASSWORD=${APP_DB_PASSWORD:-app_password}
     depends_on:
       postgres:
         condition: service_healthy
