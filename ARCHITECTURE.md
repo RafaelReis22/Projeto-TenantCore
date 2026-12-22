@@ -22,16 +22,16 @@ Client
   │
   ▼
 TenantCore Gateway (port 9000)
-  │  extracts X-Tenant-ID + JWT
+  │  JWT tenant_id/role + optional X-Tenant-ID (requested tenant)
   ▼
 OPA Engine (port 8181)
-  │  evaluates: tenant match + role + working hours
+  │  evaluates: tenant match + role
   ├─ DENY → 403 Forbidden returned to client
   └─ ALLOW ──▶ Product Service (port 9001)
                   │
                   ▼
                PostgreSQL
-               (filtered by tenant_id)
+               (RLS filters by tenant_id, connected as app_user)
 ```
 
 ## Authorization Model
@@ -44,13 +44,15 @@ TenantCore uses **RBAC + ABAC** via OPA:
 | USER | ✅ | ❌ | ❌ | ❌ |
 | (other) | ❌ | ❌ | ❌ | ❌ |
 
-Additional constraint: access is only allowed between **08:00–20:00** (ABAC — time-based attribute).
+The requested tenant comes from the `X-Tenant-ID` header; without it, the token tenant is used. If OPA is unavailable, the gateway denies the request.
 
 ## Multi-tenancy Strategy
 
 - **Isolation unit**: `tenant_id` claim in the JWT token
 - **Database**: Single schema, `tenant_id` column on all tables with Row-Level Security (see `postgres-init/01-init-rls.sql`)
 - **Enforcement**: Gateway validates tenant consistency via OPA before forwarding the request
+- **Database role**: `product-service` connects as `app_user` (no superuser, no `BYPASSRLS`), because superusers ignore RLS
+- **Connection binding**: `TenantAwareDataSource` sets `app.current_tenant` every time a pooled connection is borrowed
 - **Identity**: Keycloak issues JWTs with tenant claims
 
 ## Key Design Decisions
@@ -71,7 +73,8 @@ docker compose up -d
 ```
 
 Wait for all services to be healthy, then access:
-- **TenantCore API**: http://localhost:9000
+- **Request X-ray (UI)**: http://localhost:9000
+- **TenantCore API**: http://localhost:9000/api/products
 - **Product Service API**: http://localhost:9001
 - **Keycloak Admin**: http://localhost:8888
 - **OPA**: http://localhost:8181
